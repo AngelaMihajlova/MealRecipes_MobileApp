@@ -1,60 +1,88 @@
 import 'package:flutter/material.dart';
-import '../services/api_service.dart';
 import '../models/category_model.dart';
+import '../services/api_service.dart';
 import '../widgets/category_card.dart';
 import 'meals_screen.dart';
 import 'meal_detail_screen.dart';
-import '../models/meal_detail_model.dart';
+import '../models/meal_summary_model.dart';
+import 'favourites_screens.dart';
 
 class CategoriesScreen extends StatefulWidget {
+  final List<MealSummary> favouriteMeals;
+  final Function(MealSummary) onToggleFavourite;
+
+  const CategoriesScreen({
+    super.key,
+    required this.favouriteMeals,
+    required this.onToggleFavourite,
+  });
+
   @override
-  _CategoriesScreenState createState() => _CategoriesScreenState();
+  State<CategoriesScreen> createState() => _CategoriesScreenState();
 }
 
 class _CategoriesScreenState extends State<CategoriesScreen> {
-  final ApiService api = ApiService();
-  List<CategoryModel> _categories = [];
-  List<CategoryModel> _filtered = [];
-  bool _loading = true;
+  final ApiService _apiService = ApiService();
+  List<CategoryModel> _allCategories = [];
+  List<CategoryModel> _filteredCategories = [];
+  bool _isLoading = true;
+  String _error = '';
   final TextEditingController _searchController = TextEditingController();
 
   @override
   void initState() {
     super.initState();
     _loadCategories();
-    _searchController.addListener(_onSearch);
-  }
-
-  void _onSearch() {
-    final q = _searchController.text.toLowerCase();
-    setState(() {
-      _filtered = _categories.where((c) => c.strCategory.toLowerCase().contains(q)).toList();
+    _searchController.addListener(() {
+      _filterCategories(_searchController.text);
     });
   }
 
   Future<void> _loadCategories() async {
-    setState(() => _loading = true);
+    setState(() => _isLoading = true);
     try {
-      final cats = await api.getCategories();
+      final cats = await _apiService.getCategories();
       setState(() {
-        _categories = cats;
-        _filtered = cats;
+        _allCategories = cats;
+        _filteredCategories = cats;
+        _isLoading = false;
       });
     } catch (e) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Error loading categories')));
-    } finally {
-      setState(() => _loading = false);
+      setState(() {
+        _error = e.toString();
+        _isLoading = false;
+      });
     }
   }
 
-  Future<void> _showRandomRecipe() async {
+  void _filterCategories(String query) {
+    final q = query.toLowerCase();
+    setState(() {
+      _filteredCategories = _allCategories
+          .where((c) => c.strCategory.toLowerCase().contains(q))
+          .toList();
+    });
+  }
+
+  Future<void> _openRandomMeal() async {
     try {
-      final meal = await api.getRandomMeal();
-      Navigator.of(context).push(MaterialPageRoute(
-        builder: (_) => MealDetailScreen(mealId: meal.idMeal),
-      ));
+      final meal = await _apiService.getRandomMeal();
+      if (!mounted) return;
+
+      Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => MealDetailScreen(
+            mealId: meal.idMeal,
+            //mealName: meal.strMeal,
+          ),
+        ),
+      );
     } catch (e) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Error fetching random recipe')));
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Error loading random meal: $e')),
+      );
     }
   }
 
@@ -62,52 +90,68 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: Text('Categories'),
+        title: const Text('Categories'),
         actions: [
           IconButton(
-            icon: Icon(Icons.shuffle),
+            icon: const Icon(Icons.favorite),
+            onPressed: () {
+              Navigator.of(context).pushNamed(FavouritesScreen.routeName);
+            },
+          ),
+          IconButton(
+            icon: const Icon(Icons.shuffle),
             tooltip: 'Random recipe',
-            onPressed: _showRandomRecipe,
-          )
+            onPressed: _openRandomMeal,
+          ),
         ],
       ),
-      body: _loading
-          ? Center(child: CircularProgressIndicator())
+      body: _isLoading
+          ? const Center(child: CircularProgressIndicator())
+          : _error.isNotEmpty
+          ? Center(child: Text('Error: $_error'))
           : RefreshIndicator(
         onRefresh: _loadCategories,
         child: Column(
           children: [
             Padding(
-              padding: const EdgeInsets.all(8.0),
+              padding: const EdgeInsets.all(12),
               child: TextField(
                 controller: _searchController,
-                decoration: InputDecoration(
+                decoration: const InputDecoration(
                   hintText: 'Search categories...',
+                  border: OutlineInputBorder(),
                   prefixIcon: Icon(Icons.search),
-                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
                 ),
               ),
             ),
             Expanded(
               child: GridView.builder(
                 padding: const EdgeInsets.all(8),
-                gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                gridDelegate:
+                const SliverGridDelegateWithFixedCrossAxisCount(
                   crossAxisCount: 2,
                   childAspectRatio: 0.9,
                   crossAxisSpacing: 8,
                   mainAxisSpacing: 8,
                 ),
-                itemCount: _filtered.length,
-                itemBuilder: (ctx, i) {
-                  final c = _filtered[i];
-                  return GestureDetector(
+                itemCount: _filteredCategories.length,
+                itemBuilder: (context, index) {
+                  final category = _filteredCategories[index];
+                  return CategoryCard(
+                    category: category,
                     onTap: () {
-                      Navigator.of(context).pushNamed(
-                        MealsScreen.routeName,
-                        arguments: c.strCategory,
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => MealsScreen(
+                            category: category.strCategory,
+                            favouriteMeals: widget.favouriteMeals,
+                            onToggleFavourite:
+                            widget.onToggleFavourite,
+                          ),
+                        ),
                       );
                     },
-                    child: CategoryCard(category: c),
                   );
                 },
               ),
@@ -117,4 +161,11 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
       ),
     );
   }
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
 }
+

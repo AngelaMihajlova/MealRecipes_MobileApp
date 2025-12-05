@@ -9,7 +9,7 @@ class ApiService {
 
   Future<List<CategoryModel>> getCategories() async {
     final url = Uri.parse('$base/categories.php');
-    final res = await http.get(url);
+    final res = await http.get(url).timeout(const Duration(seconds: 8));
     if (res.statusCode == 200) {
       final data = json.decode(res.body);
       final List list = data['categories'] ?? [];
@@ -21,7 +21,7 @@ class ApiService {
 
   Future<List<MealSummary>> getMealsByCategory(String category) async {
     final url = Uri.parse('$base/filter.php?c=${Uri.encodeComponent(category)}');
-    final res = await http.get(url);
+    final res = await http.get(url).timeout(const Duration(seconds: 8));
     if (res.statusCode == 200) {
       final data = json.decode(res.body);
       final List list = data['meals'] ?? [];
@@ -33,7 +33,7 @@ class ApiService {
 
   Future<MealDetail> getMealById(String id) async {
     final url = Uri.parse('$base/lookup.php?i=${Uri.encodeComponent(id)}');
-    final res = await http.get(url);
+    final res = await http.get(url).timeout(const Duration(seconds: 8));
     if (res.statusCode == 200) {
       final data = json.decode(res.body);
       final List list = data['meals'] ?? [];
@@ -49,7 +49,7 @@ class ApiService {
 
   Future<List<MealSummary>> searchMeals(String query) async {
     final url = Uri.parse('$base/search.php?s=${Uri.encodeComponent(query)}');
-    final res = await http.get(url);
+    final res = await http.get(url).timeout(const Duration(seconds: 8));
     if (res.statusCode == 200) {
       final data = json.decode(res.body);
       final List? list = data['meals'];
@@ -62,7 +62,7 @@ class ApiService {
 
   Future<MealDetail> getRandomMeal() async {
     final url = Uri.parse('$base/random.php');
-    final res = await http.get(url);
+    final res = await http.get(url).timeout(const Duration(seconds: 8));
     if (res.statusCode == 200) {
       final data = json.decode(res.body);
       final List list = data['meals'] ?? [];

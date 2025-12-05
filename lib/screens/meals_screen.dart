@@ -5,24 +5,32 @@ import '../widgets/meal_card.dart';
 import 'meal_detail_screen.dart';
 
 class MealsScreen extends StatefulWidget {
-  static const routeName = '/meals';
+  final String category;
+  final List<MealSummary> favouriteMeals;
+  final Function(MealSummary) onToggleFavourite;
+
+  const MealsScreen({
+    super.key,
+    required this.category,
+    required this.favouriteMeals,
+    required this.onToggleFavourite,
+  });
+
   @override
-  _MealsScreenState createState() => _MealsScreenState();
+  State<MealsScreen> createState() => _MealsScreenState();
 }
 
 class _MealsScreenState extends State<MealsScreen> {
-  final ApiService api = ApiService();
+  final ApiService _api = ApiService();
+
   List<MealSummary> _meals = [];
-  List<MealSummary> _filtered = [];
+  List<MealSummary> _filteredMeals = [];
   bool _loading = true;
   final TextEditingController _searchController = TextEditingController();
-  late String category;
 
   @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    final args = ModalRoute.of(context)!.settings.arguments;
-    category = args is String ? args : '';
+  void initState() {
+    super.initState();
     _loadMeals();
     _searchController.addListener(_onSearch);
   }
@@ -30,21 +38,28 @@ class _MealsScreenState extends State<MealsScreen> {
   void _onSearch() {
     final q = _searchController.text.toLowerCase();
     setState(() {
-      if (q.isEmpty) _filtered = _meals;
-      else _filtered = _meals.where((m) => m.strMeal.toLowerCase().contains(q)).toList();
+      if (q.isEmpty) {
+        _filteredMeals = _meals;
+      } else {
+        _filteredMeals = _meals
+            .where((m) => m.strMeal.toLowerCase().contains(q))
+            .toList();
+      }
     });
   }
 
   Future<void> _loadMeals() async {
     setState(() => _loading = true);
     try {
-      final list = await api.getMealsByCategory(category);
+      final list = await _api.getMealsByCategory(widget.category);
       setState(() {
         _meals = list;
-        _filtered = list;
+        _filteredMeals = list;
       });
     } catch (e) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Error loading meals')));
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('Error loading meals: $e')));
     } finally {
       setState(() => _loading = false);
     }
@@ -54,20 +69,20 @@ class _MealsScreenState extends State<MealsScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: Text('Meals: $category'),
+        title: Text(widget.category),
       ),
       body: _loading
-          ? Center(child: CircularProgressIndicator())
+          ? const Center(child: CircularProgressIndicator())
           : Column(
         children: [
           Padding(
-            padding: const EdgeInsets.all(8.0),
+            padding: const EdgeInsets.all(12),
             child: TextField(
               controller: _searchController,
-              decoration: InputDecoration(
-                hintText: 'Search meals in this category...',
+              decoration: const InputDecoration(
+                hintText: 'Search meals...',
+                border: OutlineInputBorder(),
                 prefixIcon: Icon(Icons.search),
-                border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
               ),
             ),
           ),
@@ -75,24 +90,35 @@ class _MealsScreenState extends State<MealsScreen> {
             child: RefreshIndicator(
               onRefresh: _loadMeals,
               child: GridView.builder(
-                padding: const EdgeInsets.all(8),
-                gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                padding: const EdgeInsets.all(10),
+                gridDelegate:
+                const SliverGridDelegateWithFixedCrossAxisCount(
                   crossAxisCount: 2,
-                  childAspectRatio: 0.9,
-                  crossAxisSpacing: 8,
-                  mainAxisSpacing: 8,
+                  crossAxisSpacing: 12,
+                  mainAxisSpacing: 12,
+                  childAspectRatio: 0.85,
                 ),
-                itemCount: _filtered.length,
-                itemBuilder: (ctx, i) {
-                  final meal = _filtered[i];
-                  return GestureDetector(
+                itemCount: _filteredMeals.length,
+                itemBuilder: (context, index) {
+                  final meal = _filteredMeals[index];
+                  final isFav = widget.favouriteMeals
+                      .any((m) => m.idMeal == meal.idMeal);
+                  return MealCard(
+                    meal: meal,
+                    isFavourite: isFav,
                     onTap: () {
-                      Navigator.of(context).pushNamed(
-                        MealDetailScreen.routeName,
-                        arguments: meal.idMeal,
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => MealDetailScreen(
+                            mealId: meal.idMeal,
+                            //mealName: meal.strMeal,
+                          ),
+                        ),
                       );
                     },
-                    child: MealCard(meal: meal),
+                    onFavouriteTap: () =>
+                        widget.onToggleFavourite(meal),
                   );
                 },
               ),
@@ -101,5 +127,11 @@ class _MealsScreenState extends State<MealsScreen> {
         ],
       ),
     );
+  }
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
   }
 }
